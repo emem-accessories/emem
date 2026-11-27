@@ -170,33 +170,40 @@
     window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
   });
 
-  /* ---------- banner carousel (slides come from banners.js) ---------- */
+  /* ---------- banner carousel: from the stock system when it has banners, else from banners.js ---------- */
   const banner = $('#banner');
+  const bn = {list:[], cur:-1, timer:0, dur:6500, slides:[], btns:[]};
+  function goBanner(i){
+    const list = bn.list; if (!list.length) return;
+    i = (i + list.length) % list.length; if (i === bn.cur) return;
+    const s = list[i], first = bn.cur < 0, old = bn.cur; bn.cur = i;
+    bn.slides.forEach((x, k) => { x.classList.toggle('first', first && k === i); x.classList.toggle('prev', k === old); x.classList.toggle('on', k === i); });
+    bn.btns.forEach((b, k) => { b.classList.remove('on'); if (k === i) { void b.offsetWidth; b.style.setProperty('--dur', bn.dur + 'ms'); b.classList.add('on'); } });
+    banner.classList.toggle('is-ready', !!s.ready); document.body.classList.toggle('banner-light', !!(s.ready && s.light));
+    const cover = $('#bCover'); cover.hidden = !s.ready; cover.href = s.link || 'shop.html'; cover.setAttribute('aria-label', s.alt || 'Open');
+    const set = () => { if (s.ready) return; $('#bKicker').lastChild.textContent = s.kicker || ''; $('#bText').textContent = s.text || ''; const l = $('#bLink'); l.textContent = s.label || 'See more'; l.href = s.link || 'shop.html'; };
+    if (first || calm) set(); else { banner.classList.add('swap'); setTimeout(() => { set(); banner.classList.remove('swap'); }, 450); }
+    clearTimeout(bn.timer); if (!calm && list.length > 1) bn.timer = setTimeout(() => goBanner(bn.cur + 1), bn.dur);
+  }
+  function setBanners(list, effect, seconds){
+    if (!banner) return;
+    clearTimeout(bn.timer);
+    bn.list = (list || []).filter(s => s && s.img); bn.cur = -1; bn.dur = Math.max(3, Number(seconds) || 6.5) * 1000;
+    banner.dataset.effect = ['wipe', 'slide', 'fade'].includes(effect) ? effect : 'fade';
+    $('#slides').innerHTML = bn.list.map((s, i) => `<div class="slide${s.ready ? ' ready' : ''}" style="--pos:${esc(s.pos || '50% 50%')}"><picture>${s.mobile ? `<source media="(max-width:720px)" srcset="${esc(s.mobile)}">` : ''}<img src="${esc(s.img)}" alt=""${i ? ' loading="lazy"' : ''}></picture></div>`).join('');
+    bn.slides = [...banner.querySelectorAll('.slide')];
+    $('#dots').innerHTML = bn.list.length > 1 ? bn.list.map((s, i) => `<button type="button" aria-label="Banner ${i + 1}"><i></i></button>`).join('') : '';
+    bn.btns = [...$('#dots').children];
+    goBanner(0);
+  }
   if (banner) {
-    const B = Object.assign({effect:'wipe', seconds:6.5, slides:[]}, window.EMEM_BANNERS || {});
-    const list = (B.slides || []).filter(s => s && s.img), DUR = Math.max(3, Number(B.seconds) || 6.5) * 1000;
-    banner.dataset.effect = ['wipe', 'slide', 'fade'].includes(B.effect) ? B.effect : 'fade';
-    $('#slides').innerHTML = list.map((s, i) => `<div class="slide${s.ready ? ' ready' : ''}" style="--pos:${esc(s.pos || '50% 50%')}"><picture>${s.mobile ? `<source media="(max-width:720px)" srcset="${esc(s.mobile)}">` : ''}<img src="${esc(s.img)}" alt=""${i ? ' loading="lazy"' : ''}></picture></div>`).join('');
-    const slides = [...banner.querySelectorAll('.slide')], dots = $('#dots'), cover = $('#bCover');
-    dots.innerHTML = list.length > 1 ? list.map((s, i) => `<button type="button" aria-label="Banner ${i + 1}"><i></i></button>`).join('') : '';
-    const btns = [...dots.children]; let cur = -1, timer;
-    function go(i){
-      if (!list.length) return;
-      i = (i + list.length) % list.length; if (i === cur) return;
-      const s = list[i], first = cur < 0, old = cur; cur = i;
-      slides.forEach((x, k) => { x.classList.toggle('first', first && k === i); x.classList.toggle('prev', k === old); x.classList.toggle('on', k === i); });
-      btns.forEach((b, k) => { b.classList.remove('on'); if (k === i) { void b.offsetWidth; b.style.setProperty('--dur', DUR + 'ms'); b.classList.add('on'); } });
-      banner.classList.toggle('is-ready', !!s.ready); document.body.classList.toggle('banner-light', !!s.light);
-      cover.hidden = !s.ready; cover.href = s.link || 'shop.html'; cover.setAttribute('aria-label', s.alt || 'Open');
-      const set = () => { if (s.ready) return; $('#bKicker').lastChild.textContent = s.kicker || ''; $('#bText').textContent = s.text || ''; const l = $('#bLink'); l.textContent = s.label || 'See more'; l.href = s.link || 'shop.html'; };
-      if (first || calm) set(); else { banner.classList.add('swap'); setTimeout(() => { set(); banner.classList.remove('swap'); }, 450); }
-      clearTimeout(timer); if (!calm && list.length > 1) timer = setTimeout(() => go(cur + 1), DUR);
-    }
-    dots.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(btns.indexOf(b)); });
+    $('#dots').addEventListener('click', e => { const b = e.target.closest('button'); if (b) goBanner(bn.btns.indexOf(b)); });
     let x0 = null;
     banner.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, {passive:true});
-    banner.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(cur + (dx < 0 ? 1 : -1)); }, {passive:true});
-    go(0);
+    banner.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) goBanner(bn.cur + (dx < 0 ? 1 : -1)); }, {passive:true});
+    const B = Object.assign({effect:'wipe', seconds:6.5, slides:[]}, window.EMEM_BANNERS || {});
+    bn.effect = B.effect; bn.seconds = B.seconds;
+    setBanners(B.slides, B.effect, B.seconds);
   }
 
   /* ---------- scroll: reveals, header, story line ---------- */
@@ -226,7 +233,12 @@
   if (!FS) start();
   else {
     paint(true); renderCart();
-    const settings = get('site/settings').then(j => obj(j.fields)).catch(() => ({}));
+    const siteDocs = get('site?pageSize=60').then(j => (j.documents || []).map(d => Object.assign({id: String(d.name || '').split('/').pop()}, obj(d.fields)))).catch(() => []);
+    const settings = siteDocs.then(ds => ds.find(d => d.id === 'settings') || {});
+    siteDocs.then(ds => {
+      const own = ds.filter(d => d.type === 'banner' && /^data:image\//.test(d.img || '')).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      if (own.length) setBanners(own.map(d => ({img:d.img, ready:!!d.ready, light:!!d.light, kicker:d.kicker || '', text:d.text || '', label:d.label || 'Shop now', link:/^[a-z-]+\.html$/.test(d.link || '') ? d.link : 'shop.html', alt:d.kicker || d.text || 'Open'})), bn.effect, bn.seconds);
+    });
     Promise.all([listCatalog().catch(() => []), settings]).then(([list, s]) => {
       if (s.whatsapp) SITE.whatsapp = s.whatsapp;
       if (s.bazaar && s.bazaar.show) paintBazaar(s.bazaar);

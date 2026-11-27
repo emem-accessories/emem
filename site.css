@@ -282,6 +282,7 @@ em.s{font-family:var(--script);font-style:normal;font-weight:400;color:var(--tea
 .chapter .art .glyph{font-family:var(--script);font-size:clamp(54px,7vw,84px);line-height:1;white-space:nowrap}
 .chapter .art .star{width:40%;height:40%;animation:spin 22s linear infinite}
 .story-end{position:relative;text-align:center;margin-top:clamp(28px,5vw,56px)}
+.story-end .sign{margin-bottom:22px;font-family:var(--script);font-size:clamp(34px,5vw,48px);line-height:1;color:var(--sand)}
 
 /* reveals */
 .js .reveal{opacity:0;transform:translateY(26px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
