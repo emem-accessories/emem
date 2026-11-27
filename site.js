@@ -36,7 +36,7 @@
   /* ---------- the stock system (Firestore, read-only, public documents) ---------- */
   const pid = SITE.firebase && SITE.firebase.projectId;
   const FS = pid ? `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents/` : '';
-  const val = v => v == null ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : 'mapValue' in v ? obj(v.mapValue.fields) : null;
+  const val = v => v == null ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : 'mapValue' in v ? obj(v.mapValue.fields) : 'arrayValue' in v ? (v.arrayValue.values || []).map(val) : null;
   const obj = f => { const o = {}; for (const k in (f || {})) o[k] = val(f[k]); return o; };
   async function get(path){ const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await fetch(FS + path, {signal:c.signal}); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
   async function listCatalog(){ const out = []; let tok = ''; do { const j = await get('catalog?pageSize=300' + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')); for (const d of j.documents || []) out.push(obj(d.fields)); tok = j.nextPageToken || ''; } while (tok); return out; }
@@ -228,6 +228,48 @@
   addEventListener('resize', frame);
   frame();
 
+  /* ---------- content edited from the stock system: texts, pictures, sections, story, pages, motion ---------- */
+  const accent = v => esc(v).replace(/\*([^*]+)\*/g, '<em class="s">$1</em>');
+  const NUMS = ['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+  let pages = [];
+  function paintPage(){
+    const pg = $('#pg'); if (!pg) return;
+    const slug = new URLSearchParams(location.search).get('p') || '', p = pages.find(x => x.slug === slug);
+    if (!p) { pg.innerHTML = `<div class="empty">${STAR}<b>This page is not here</b><a class="btn fill" style="margin-top:16px" href="index.html">Back home</a></div>`; return; }
+    document.title = p.title + ' — em.em';
+    pg.innerHTML = `<div class="caps" style="color:var(--teal)">em.em</div><h1>${accent(p.title)}</h1>${p.pic ? `<img src="${BLANK}" alt="" data-pic="cms-page-${esc(p.slug)}">` : ''}` + String(p.text || '').split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim())}</p>`).join('');
+    pg.querySelectorAll('img[data-pic]').forEach(img => pic(img.dataset.pic).then(u => { if (u) { img.src = u; img.removeAttribute('data-pic'); } else img.remove(); }));
+  }
+  function applyContent(c){
+    if (!c || typeof c !== 'object') return;
+    const t = c.t || {}, im = c.i || {}, hide = c.hide || {}, fx = c.fx || {};
+    document.querySelectorAll('[data-t]').forEach(el => { const v = t[el.dataset.t]; if (typeof v === 'string' && v.trim()) el.innerHTML = accent(v.trim()); });
+    document.querySelectorAll('[data-i]').forEach(el => { if (!im[el.dataset.i]) return; pic('cms-' + el.dataset.i).then(u => { if (!u) return;
+      if (el.tagName === 'IMG') { el.src = u; el.style.objectPosition = ''; return; }
+      let g = el.querySelector('img'); if (!g) { g = document.createElement('img'); g.alt = ''; el.prepend(g); const st = el.querySelector('.star'); if (st) st.remove(); const sm = el.querySelector('small'); if (sm) { const br = el.querySelector('br'); if (br) br.remove(); sm.remove(); } el.classList.remove('none'); }
+      g.src = u; }); });
+    document.querySelectorAll('[data-sec]').forEach(el => { el.hidden = !!hide[el.dataset.sec]; });
+    document.body.classList.toggle('no-reveal', fx.reveal === false); document.body.classList.toggle('no-zoom', fx.zoom === false);
+    const mq = $('.marquee');
+    if (mq) { mq.hidden = fx.marquee === false; const ws = String(fx.words || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (ws.length && track) { const run = ws.map(w => `<span class="caps">${esc(w)}${STAR}</span>`).join(''); track.innerHTML = run.repeat(Math.max(4, Math.ceil(24 / ws.length))); } }
+    const chapters = $('#chapters');
+    if (chapters && Array.isArray(c.story) && c.story.length) {
+      chapters.innerHTML = c.story.slice(0, 12).map((ch, n) => `<article class="chapter"><div class="txt reveal"><div class="no">${NUMS[n]}</div><h3>${esc(ch.title || '')}</h3><p>${esc(ch.text || '')}</p></div>
+        ${ch.pic ? `<div class="art pic reveal d1"><img src="${BLANK}" alt="" data-pic="cms-story-${esc(ch.id)}"></div>` : /^img\/[\w.-]+$/.test(ch.img || '') ? `<div class="art pic reveal d1"><img src="${esc(ch.img)}" alt="" loading="lazy"></div>` : '<div class="art reveal d1"><span class="glyph">em . em</span></div>'}</article>`).join('');
+      chapters.querySelectorAll('img[data-pic]').forEach(img => pic(img.dataset.pic).then(u => { if (u) { img.src = u; img.removeAttribute('data-pic'); } }));
+      watch(); frame();
+    }
+    pages = (Array.isArray(c.pages) ? c.pages : []).filter(p => p && /^[a-z0-9-]+$/.test(p.slug || '') && p.title);
+    document.querySelectorAll('[data-pg]').forEach(x => x.remove());
+    const nav = $('.top nav'), soc = nav && nav.querySelector('.social');
+    for (const p of pages) if (p.menu !== false && nav) { const a = document.createElement('a'); a.href = 'page.html?p=' + p.slug; a.textContent = p.title; a.dataset.pg = '1'; if (new URLSearchParams(location.search).get('p') === p.slug && $('#pg')) a.setAttribute('aria-current', 'page'); nav.insertBefore(a, soc); }
+    paintPage();
+    if (banner && (fx.effect || fx.seconds)) { const ch = (fx.effect && fx.effect !== bn.effect) || (fx.seconds && Number(fx.seconds) !== Number(bn.seconds)); bn.effect = fx.effect || bn.effect; bn.seconds = fx.seconds || bn.seconds; if (ch) setBanners(bn.list, bn.effect, bn.seconds); }
+  }
+  try { applyContent(JSON.parse(localStorage.getItem('emem.content') || 'null')); } catch (e) {}
+  if (!FS) paintPage();
+
   /* ---------- start ---------- */
   function start(){ restore(); paint(false); renderCart(); }
   if (!FS) start();
@@ -236,9 +278,15 @@
     const siteDocs = get('site?pageSize=60').then(j => (j.documents || []).map(d => Object.assign({id: String(d.name || '').split('/').pop()}, obj(d.fields)))).catch(() => []);
     const settings = siteDocs.then(ds => ds.find(d => d.id === 'settings') || {});
     siteDocs.then(ds => {
-      const own = ds.filter(d => d.type === 'banner' && /^data:image\//.test(d.img || '')).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-      if (own.length) setBanners(own.map(d => ({img:d.img, ready:!!d.ready, light:!!d.light, kicker:d.kicker || '', text:d.text || '', label:d.label || 'Shop now', link:/^[a-z-]+\.html$/.test(d.link || '') ? d.link : 'shop.html', alt:d.kicker || d.text || 'Open'})), bn.effect, bn.seconds);
-    });
+      const c = ds.find(d => d.id === 'content');
+      if (c) { applyContent(c); try { localStorage.setItem('emem.content', JSON.stringify(c)); } catch (e) {} } else { try { localStorage.removeItem('emem.content'); } catch (e) {} paintPage(); }
+      const own = ds.filter(d => d.type === 'banner' && (d.pic || /^data:image\//.test(d.img || ''))).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      if (!own.length || !banner) return;
+      Promise.all(own.map(d => d.pic ? pic(d.pic) : Promise.resolve(d.img))).then(imgs => {
+        const list = own.map((d, k) => ({img:imgs[k], ready:!!d.ready, light:!!d.light, kicker:d.kicker || '', text:d.text || '', label:d.label || 'Shop now', link:/^[a-z-]+\.html$/.test(d.link || '') ? d.link : 'shop.html', alt:d.kicker || d.text || 'Open'})).filter(x => x.img);
+        if (list.length) setBanners(list, bn.effect, bn.seconds);
+      });
+    }).catch(() => paintPage());
     Promise.all([listCatalog().catch(() => []), settings]).then(([list, s]) => {
       if (s.whatsapp) SITE.whatsapp = s.whatsapp;
       if (s.bazaar && s.bazaar.show) paintBazaar(s.bazaar);
