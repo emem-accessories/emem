@@ -21,10 +21,12 @@
   if (track) { const run = ['two souls', 'one design', 'stainless steel', 'handmade', 'made to be worn'].map(w => `<span class="caps">${esc(w)}${STAR}</span>`).join(''); track.innerHTML = run + run + run + run + run + run; }
 
   /* ---------- social links, next bazaar ---------- */
-  const ig = String(SITE.instagram || '').replace(/^@/, '').trim();
-  document.querySelectorAll('[data-ig]').forEach(a => { if (ig) { a.href = 'https://instagram.com/' + encodeURIComponent(ig); a.hidden = false; } });
-  const fb = String(SITE.facebook || '').trim();
-  document.querySelectorAll('[data-fb]').forEach(a => { if (/^https:\/\//.test(fb)) { a.href = fb; a.hidden = false; } });
+  function setSocial(){
+    const ig = String(SITE.instagram || '').replace(/^@/, '').trim(), fb = String(SITE.facebook || '').trim();
+    document.querySelectorAll('[data-ig]').forEach(a => { a.hidden = !ig; if (ig) a.href = 'https://instagram.com/' + encodeURIComponent(ig); });
+    document.querySelectorAll('[data-fb]').forEach(a => { const ok = /^https:\/\//.test(fb); a.hidden = !ok; if (ok) a.href = fb; });
+  }
+  setSocial();
   function paintBazaar(bz){
     if (!$('#bzName') || !bz || !bz.name) return;
     $('#bzName').textContent = bz.name;
@@ -249,6 +251,13 @@
       let g = el.querySelector('img'); if (!g) { g = document.createElement('img'); g.alt = ''; el.prepend(g); const st = el.querySelector('.star'); if (st) st.remove(); const sm = el.querySelector('small'); if (sm) { const br = el.querySelector('br'); if (br) br.remove(); sm.remove(); } el.classList.remove('none'); }
       g.src = u; }); });
     document.querySelectorAll('[data-sec]').forEach(el => { el.hidden = !!hide[el.dataset.sec]; });
+    if (Array.isArray(c.order)) c.order.forEach((k, n) => { const el = document.querySelector('main > [data-sec="' + String(k).replace(/[^a-z]/g, '') + '"]'); if (el) el.style.order = n + 1; });
+    const th = c.theme || {}, root = document.documentElement.style, hex = v => /^#[0-9a-f]{6}$/i.test(v || '');
+    for (const [k, v] of [['--sand', th.sand], ['--teal', th.teal], ['--deep', th.deep]]) hex(v) ? root.setProperty(k, v) : root.removeProperty(k);
+    Number(th.logo) >= 80 && Number(th.logo) <= 220 ? root.setProperty('--logo-w', Number(th.logo) + 'px') : root.removeProperty('--logo-w');
+    const seo = c.seo || {};
+    if (document.body.classList.contains('home') && seo.title) document.title = seo.title;
+    if (seo.desc) { const m = document.querySelector('meta[name="description"]'); if (m && document.body.classList.contains('home')) m.content = seo.desc; }
     document.body.classList.toggle('no-reveal', fx.reveal === false); document.body.classList.toggle('no-zoom', fx.zoom === false);
     const mq = $('.marquee');
     if (mq) { mq.hidden = fx.marquee === false; const ws = String(fx.words || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -289,6 +298,9 @@
     }).catch(() => paintPage());
     Promise.all([listCatalog().catch(() => []), settings]).then(([list, s]) => {
       if (s.whatsapp) SITE.whatsapp = s.whatsapp;
+      if (typeof s.instagram === 'string' && s.instagram) SITE.instagram = s.instagram;
+      if (typeof s.facebook === 'string' && s.facebook) SITE.facebook = s.facebook;
+      setSocial();
       if (s.bazaar && s.bazaar.show) paintBazaar(s.bazaar);
       const bar = $('#announce'); if (bar && s.offerShow && s.offerText) { bar.textContent = s.offerText; bar.hidden = false; }
       const disc = Math.min(90, Math.max(0, Number(s.discount) || 0));
